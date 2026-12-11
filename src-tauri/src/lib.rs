@@ -255,6 +255,10 @@ pub fn run() {
                     .devtools(true)
                     .auto_resize()
                     .on_navigation(move |url: &tauri::Url| {
+                        let url_str = url.as_str();
+                        if url_str.trim_end_matches('/') == ID_FIRST_PAGE_URL.trim_end_matches('/') {
+                            return true;
+                        }
                         let (state, tab_id) = is_open_new_tab(&win_nav, url.to_string());
                         match state {
                             1 => {
