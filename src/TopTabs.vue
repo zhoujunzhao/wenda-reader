@@ -188,6 +188,7 @@ const selectTab = (data: any) => {
   if (index >= 0) {
     activeTabId.value = tabs.value[index].id;
     activeUrl.value = tabs.value[index].url;
+    addressDisabled.value = activeTabId.value === ID_FIRST_PAGE_ID;
     sendActionToBackend('tabSelected', { "tabId": activeTabId.value });
   }
 };
