@@ -11,7 +11,10 @@ use serde_json::json;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, Window};
 
-use config::{get_side_position, read_window_size, spawn_config_writer_task, TaskRegistry};
+use config::{
+    get_side_position, read_window_size, spawn_config_writer_task, sync_auto_start_on_boot,
+    TaskRegistry,
+};
 use constants::{
     BLANK_PAGE, CONFIG_FILE_NAME, ID_FIRST_PAGE_ID, ID_FIRST_PAGE_URL, ID_TOP_VIEW, MAX_TAB_COUNT,
     SCROLL_TITLE_PREFIX, SETTING_PAGE_URL, SIDE_WINDOW_SIZE, TOP_VIEW_HEIGHT, WECHAT_READER_URL,
@@ -27,6 +30,8 @@ use window_ops::{
     get_screen_size, modify_window_title, set_side_position, setup_tray,
     spawn_window_position_task,
 };
+
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 fn build_sub_webviews(
     app_handle: &tauri::AppHandle,
@@ -147,12 +152,19 @@ pub fn run() {
                 .level(tauri_plugin_log::log::LevelFilter::Info)
                 .build(),
         )
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec!["--autostart"]),
+        ))
         .manage(AppGlobalState::new(AppData {
             config_file_path: CONFIG_FILE_NAME.to_string(),
             window_size: LogicalSize::new(1200.0, 1000.0),
             selected_tab_id: ID_FIRST_PAGE_ID.to_string(),
             open_tabs: HashMap::new(),
             side_position: SidePosition::TopCenter,
+            auto_start: false,
             is_update: false,
             next_tab_order: 0,
         }))
@@ -166,6 +178,9 @@ pub fn run() {
                     app_store.set_config_file_path(path_str);
                 }
             }
+
+            // 启动时同步开机自启配置与系统注册表路径
+            sync_auto_start_on_boot(&app_handle);
 
             let (screen_width, screen_height) = get_screen_size(app_handle.clone());
             let main_window_size = if let Some(his_size) = read_window_size(&app_handle) {
@@ -306,8 +321,6 @@ pub fn run() {
 
             Ok(())
         })
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_store::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             receive_front_top_action,
             receive_front_setting_action

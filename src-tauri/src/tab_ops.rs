@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::str::FromStr;
 use std::time::Duration;
 use tauri::{Emitter, Manager, Webview, Window};
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 pub fn get_tab_id(idx: u32) -> String {
@@ -433,12 +434,7 @@ fn send_action_to_setting_view(window: &Window, event_name: &str, data: serde_js
 pub fn receive_front_setting_action(window: Window, action: String, data: serde_json::Value) {
     match action.as_str() {
         "beSettingReady" => {
-            let mut payload = json!({});
-            let store = get_config_store(window.app_handle());
-            if let Some(val) = store.get("sidePosition") {
-                payload["sidePosition"] = val.clone();
-            }
-            send_action_to_setting_view(&window, "onSettingLoad", payload);
+            do_setting_ready_notify(window);
         }
         "setSidePosition" => {
             let side_position = data
@@ -447,8 +443,37 @@ pub fn receive_front_setting_action(window: Window, action: String, data: serde_
                 .unwrap_or("");
             do_set_new_side_position(window, side_position);
         }
+        "setAutoStart" => {
+            let enable = data.get("enable").and_then(|v| v.as_bool()).unwrap_or(false);
+            do_set_auto_start(window, enable);
+        }
         _ => {}
     }
+}
+
+/**
+ * 设置页面就绪通知
+ */
+fn do_setting_ready_notify(setting_window: Window) {
+    let mut payload = json!({});
+    let app_handle = setting_window.app_handle();
+    let store = get_config_store(app_handle);
+
+    if let Some(val) = store.get("sidePosition") {
+        payload["sidePosition"] = val.clone();
+    }
+
+    let auto_start_enabled = app_handle
+        .autolaunch()
+        .is_enabled()
+        .unwrap_or_else(|_| app_handle.state::<AppGlobalState>().get_auto_start());
+
+    let app_store = app_handle.state::<AppGlobalState>();
+    let need_sync = app_store.get_auto_start() != auto_start_enabled;
+    app_store.set_auto_start(auto_start_enabled, need_sync);
+
+    payload["autoStart"] = json!(auto_start_enabled);
+    send_action_to_setting_view(&setting_window, "onSettingLoad", payload);
 }
 
 fn do_set_new_side_position(window: Window, side_position: &str) {
@@ -464,6 +489,29 @@ fn do_set_new_side_position(window: Window, side_position: &str) {
         }
     } else {
         log::warn!("设置窗体隐藏位置失败，无效的位置：{}", side_position);
+    }
+}
+
+/**
+ * 设置开机自启动
+ */
+fn do_set_auto_start(window: Window, enable: bool) {
+    let app_handle = window.app_handle();
+    let autolaunch = app_handle.autolaunch();
+    let res = if enable {
+        autolaunch.enable()
+    } else {
+        autolaunch.disable()
+    };
+
+    if let Err(e) = res {
+        log::error!("设置开机启动失败: {:?}", e);
+        alert_show(window, "提示", &format!("设置开机启动失败: {}", e));
+    } else {
+        app_handle
+            .state::<AppGlobalState>()
+            .set_auto_start(enable, true);
+        log::info!("开机启动状态已更新并写入配置: {}", enable);
     }
 }
 // endregion Setting前端动作处理

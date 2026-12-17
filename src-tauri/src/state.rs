@@ -176,6 +176,7 @@ impl AppGlobalState {
                 self.set_open_tabs_add(tab_id, tab, true);
             }
         }
+
     }
 
     pub fn set_open_tabs_remove(&self, tab_id: &str) -> Option<Tab> {
@@ -237,6 +238,28 @@ impl AppGlobalState {
         self.is_quitting
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
+    }
+
+    pub fn get_auto_start(&self) -> bool {
+        self.inner.lock().unwrap().auto_start
+    }
+
+    pub fn set_auto_start(&self, enable: bool, is_update: bool) {
+        let changed = {
+            let mut inner = self.inner.lock().unwrap();
+            if inner.auto_start != enable {
+                inner.auto_start = enable;
+                if is_update {
+                    inner.is_update = true;
+                }
+                is_update
+            } else {
+                false
+            }
+        };
+        if changed {
+            self.notify_save();
+        }
     }
 
     pub fn is_quitting(&self) -> bool {

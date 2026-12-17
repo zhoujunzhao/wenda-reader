@@ -8,6 +8,7 @@ use std::time::Duration;
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, LogicalSize, Manager, Window, Wry};
 use tauri_plugin_store::{Store, StoreExt};
+use tauri_plugin_autostart::ManagerExt;
 
 #[derive(Default)]
 pub struct TaskRegistry(pub Mutex<Vec<JoinHandle<()>>>);
@@ -82,14 +83,16 @@ pub fn flush_config_to_disk(app_handle: &AppHandle) {
             valid_tabs,
             inner.window_size,
             inner.side_position.clone(),
+            inner.auto_start,
         )
     };
 
-    let (file_path, tabs, new_size, side_position) = snapshot;
+    let (file_path, tabs, new_size, side_position, auto_start) = snapshot;
     if let Ok(store) = app_handle.store(file_path) {
         store.set("historyTabs", json!(tabs));
         store.set("windowSize", json!(new_size));
         store.set("sidePosition", json!(side_position));
+        store.set("autoStart", json!(auto_start));
         if let Err(e) = store.save() {
             log::error!("保存配置文件失败: {:?}", e);
             app_store.set_is_update(true);
@@ -133,3 +136,27 @@ pub fn spawn_config_writer_task(app_handle: AppHandle) -> JoinHandle<()> {
         }
     })
 }
+
+/// 启动时读取配置文件中的 autoStart 状态并同步到系统开机启动项（防止移动 exe 路径后失效）
+pub fn sync_auto_start_on_boot(app_handle: &AppHandle) {
+    let store = get_config_store(app_handle);
+    let app_store = app_handle.state::<AppGlobalState>();
+
+    if let Some(cfg_enable) = store.get("autoStart").and_then(|v| v.as_bool()) {
+        app_store.set_auto_start(cfg_enable, false);
+        let autolaunch = app_handle.autolaunch();
+        if cfg_enable {
+            // 无论当前是否已启用，重新调用 enable() 以刷新最新 exe 路径
+            if let Err(e) = autolaunch.enable() {
+                log::warn!("启动同步开机自启路径失败: {:?}", e);
+            }
+        } else if autolaunch.is_enabled().unwrap_or(false) {
+            let _ = autolaunch.disable();
+        }
+    } else {
+        // 配置文件尚无该字段时，以当前系统状态初始化内存并写入配置
+        let sys_enable = app_handle.autolaunch().is_enabled().unwrap_or(false);
+        app_store.set_auto_start(sys_enable, true);
+    }
+}
+

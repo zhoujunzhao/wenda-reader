@@ -79,6 +79,8 @@ pub struct AppData {
     pub selected_tab_id: String,
     pub open_tabs: HashMap<String, Tab>,
     pub side_position: SidePosition,
+    #[serde(default)]
+    pub auto_start: bool,
     pub is_update: bool,
     #[serde(skip)]
     pub next_tab_order: u64,

@@ -16,11 +16,12 @@ import {
   NFlex,
   NRadio,
   NSpace,
-  NCard
+  NCard,
+  NSwitch
 } from "naive-ui";
 
 const naive = create({
-  components: [NButton,NInput,NTabs,NTab,NPopover,NFlex,NRadio,NSpace,NCard]
+  components: [NButton,NInput,NTabs,NTab,NPopover,NFlex,NRadio,NSpace,NCard,NSwitch]
 });
 
 import App from "./App.vue";
